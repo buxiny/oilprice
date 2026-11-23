@@ -272,7 +272,7 @@ def calculate_forecast(
             except (ValueError, TypeError):
                 lines.append(f"上期（{l_date}）92#变动：{l_val} 元/升")
 
-    tips = "\n".join(lines)
+    tips = "  \n".join(lines)
 
     return {
         "trend": trend,

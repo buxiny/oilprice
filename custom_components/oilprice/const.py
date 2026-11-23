@@ -27,6 +27,9 @@ SENSOR_STATE_KEYS = (
     "tips",
     "trend",
     "next_adjust_date",
+    "workday",
+    "forecast_gas92",
+    "last_adjusted_gas92",
     "update_time",
     "friendly_name",
 )

@@ -413,6 +413,12 @@ class ApiParserTests(unittest.TestCase):
         )
         self.assertIsNone(api._extract_next_adjust_date_text("无日期"))
 
+    def test_sensor_keys_include_new_split_fields(self) -> None:
+        from custom_components.oilprice.const import SENSOR_STATE_KEYS
+        self.assertIn("workday", SENSOR_STATE_KEYS)
+        self.assertIn("forecast_gas92", SENSOR_STATE_KEYS)
+        self.assertIn("last_adjusted_gas92", SENSOR_STATE_KEYS)
+
 
 if __name__ == "__main__":
     unittest.main()

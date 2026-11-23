@@ -25,6 +25,9 @@ _ENTITY_META: dict[str, tuple[str, str]] = {
     "tips": ("调价提示", "mdi:bullhorn-outline"),
     "trend": ("趋势", "mdi:trending-up"),
     "next_adjust_date": ("调价日期", "mdi:calendar-clock"),
+    "workday": ("调价进度", "mdi:calendar-range"),
+    "forecast_gas92": ("预计变动", "mdi:chart-line"),
+    "last_adjusted_gas92": ("上期变动", "mdi:history"),
     "update_time": ("更新时间", "mdi:update"),
     "friendly_name": ("地区名称", "mdi:map-marker"),
 }
@@ -78,6 +81,41 @@ class OilPriceFieldSensor(CoordinatorEntity[OilPriceDataUpdateCoordinator], Sens
             return f"油价-{self._region_name}"
 
         data: dict[str, Any] = self.coordinator.data or {}
+
+        if self._field_key == "workday":
+            w = data.get("workday")
+            r = data.get("rate_percent")
+            if w is not None:
+                return f"第{w}个工作日（变化率 {r:+.2f}%）" if r is not None else f"第{w}个工作日"
+            return None
+
+        if self._field_key == "forecast_gas92":
+            trend = data.get("trend")
+            if trend == "搁浅":
+                return "不作调整（不足50元/吨）"
+            v = data.get("forecast_gas92")
+            if v is not None:
+                try:
+                    flt = float(v)
+                    s = "+" if flt > 0 else ""
+                    return f"{s}{flt:.2f} 元/升"
+                except (ValueError, TypeError):
+                    return f"{v} 元/升"
+            return None
+
+        if self._field_key == "last_adjusted_gas92":
+            v = data.get("last_adjusted_gas92")
+            d = data.get("last_adjusted_date")
+            if v is not None:
+                try:
+                    flt = float(v)
+                    s = "+" if flt > 0 else ""
+                    val_str = f"{s}{flt:.2f} 元/升"
+                except (ValueError, TypeError):
+                    val_str = f"{v} 元/升"
+                return f"{val_str}（{d}）" if d else val_str
+            return None
+
         value = data.get(self._field_key)
         if value is None:
             if self._field_key == "trend":
