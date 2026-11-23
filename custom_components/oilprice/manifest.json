@@ -1,0 +1,11 @@
+{
+  "domain": "oilprice",
+  "name": "Oil Price",
+  "version": "1.2.0",
+  "documentation": "https://github.com/buxiny/oilprice",
+  "config_flow": true,
+  "dependencies": [],
+  "codeowners": ["@buxiny"],
+  "requirements": ["beautifulsoup4"],
+  "iot_class": "cloud_polling"
+}
