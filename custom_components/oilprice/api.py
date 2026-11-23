@@ -2,18 +2,33 @@
 
 from __future__ import annotations
 
+import json
+import logging
 import re
 from datetime import datetime, timedelta
 from typing import Any, Optional, Tuple
 
+import aiohttp
 from aiohttp import ClientError
 from bs4 import BeautifulSoup
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 from .const import region_name
+from .engine import (
+    async_fetch_crude_oil_history,
+    async_fetch_crude_oil_realtime,
+    calculate_forecast,
+    get_adjustment_cycle,
+)
+
+_LOGGER = logging.getLogger(__name__)
 
 _BASE_URL = "http://www.huangjinjiage.cn/oil/{region}.html"
+EASTMONEY_OIL_API = (
+    "https://datacenter-web.eastmoney.com/api/data/v1/get?"
+    "reportName=RPTA_WEB_YJ_JH&columns=ALL&sortColumns=DIM_DATE&sortTypes=-1&pageSize=35"
+)
 _HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -35,9 +50,11 @@ class OilPriceInvalidRegionError(OilPriceApiError):
 
 
 async def async_fetch_oilprice(hass, region: str) -> dict[str, Any]:
-    """Fetch and parse oil price information for a region."""
+    """Fetch and parse oil price information for a region with NDRC forecast engine."""
     session = async_get_clientsession(hass)
+    target_region_name = region_name(region)
 
+    # 1. 首先请求基础数据端点以验证连通性并解析基础油价与备选提示
     try:
         async with session.get(_BASE_URL.format(region=region), headers=_HEADERS) as response:
             if response.status >= 400:
@@ -61,13 +78,62 @@ async def async_fetch_oilprice(hass, region: str) -> dict[str, Any]:
     trend_text = _extract_trend_text(tips_text)
     next_adjust_date = _extract_next_adjust_date_text(time_text)
 
+    # 如果页面没有提取出任何有效油价，判定为无效地区
     if not any([gas92, gas95, gas98, die0, time_text, tips_text]):
         raise OilPriceInvalidRegionError
 
-    update_time = dt_util.now().strftime("%Y-%m-%d %H:%M:%S")
+    # 2. 尝试从东方财富权威数据中心获取官方各省最新基准价
+    eastmoney_prices = await _fetch_prices_from_eastmoney(session, target_region_name)
+    last_adj_info: dict[str, Any] = {}
+    if eastmoney_prices:
+        if eastmoney_prices.get("gas92"):
+            gas92 = eastmoney_prices["gas92"]
+        if eastmoney_prices.get("gas95"):
+            gas95 = eastmoney_prices["gas95"]
+        if eastmoney_prices.get("gas98"):
+            gas98 = eastmoney_prices["gas98"]
+        if eastmoney_prices.get("die0"):
+            die0 = eastmoney_prices["die0"]
+        last_adj_info = {
+            "last_adjusted_gas92": eastmoney_prices.get("last_adjusted_gas92"),
+            "last_adjusted_gas95": eastmoney_prices.get("last_adjusted_gas95"),
+            "last_adjusted_die0": eastmoney_prices.get("last_adjusted_die0"),
+            "last_adjusted_date": eastmoney_prices.get("last_adjusted_date"),
+        }
+
+    # 3. 发改委调价日历与国际原油测算引擎
+    now = dt_util.now()
+    cycle_info = get_adjustment_cycle(now)
+    forecast_extra: dict[str, Any] = {}
+
+    try:
+        brent_hist, wti_hist = await async_fetch_crude_oil_history(session)
+        realtime_crude = await async_fetch_crude_oil_realtime(session)
+        forecast = calculate_forecast(cycle_info, brent_hist, wti_hist, realtime_crude)
+
+        # 只要测算引擎有有效数据输入，就优先采用发改委科学计算的预测和时间
+        if brent_hist and wti_hist:
+            time_text = forecast["time"]
+            tips_text = forecast["tips"]
+            trend_text = forecast["trend"]
+            next_adjust_date = forecast["next_adjust_date"]
+            forecast_extra = {
+                "workday": forecast.get("workday"),
+                "rate_percent": forecast.get("rate_percent"),
+                "forecast_delta_ton": forecast.get("forecast_delta_ton"),
+                "forecast_gas92": forecast.get("forecast_gas92"),
+                "forecast_gas95": forecast.get("forecast_gas95"),
+                "forecast_die0": forecast.get("forecast_die0"),
+                "brent_price": forecast.get("brent_price"),
+                "wti_price": forecast.get("wti_price"),
+            }
+    except Exception as err:
+        _LOGGER.debug(f"NDRC engine forecast fetch skipped or failed: {err}")
+
+    update_time = now.strftime("%Y-%m-%d %H:%M:%S")
     state = gas92 or time_text or "unknown"
 
-    return {
+    result: dict[str, Any] = {
         "state": state,
         "gas92": gas92,
         "gas95": gas95,
@@ -79,17 +145,53 @@ async def async_fetch_oilprice(hass, region: str) -> dict[str, Any]:
         "next_adjust_date": next_adjust_date,
         "update_time": update_time,
         "region": region,
-        "region_name": region_name(region),
+        "region_name": target_region_name,
     }
+    result.update(last_adj_info)
+    result.update(forecast_extra)
+
+    return result
+
+
+async def _fetch_prices_from_eastmoney(
+    session: aiohttp.ClientSession, region_cn: str
+) -> Optional[dict[str, Any]]:
+    """从东方财富数据中心获取官方各省最新油价."""
+    try:
+        async with session.get(EASTMONEY_OIL_API, headers=_HEADERS, timeout=aiohttp.ClientTimeout(total=4)) as resp:
+            if resp.status != 200:
+                return None
+            raw_data = await resp.json(content_type=None)
+            items = raw_data.get("result", {}).get("data", [])
+            for item in items:
+                city = item.get("CITYNAME", "")
+                if city == region_cn or city in region_cn or region_cn in city:
+                    def _fmt(val):
+                        if val is None or val == "" or val == "-":
+                            return None
+                        return f"{float(val):.2f}"
+
+                    return {
+                        "gas92": _fmt(item.get("V92")),
+                        "gas95": _fmt(item.get("V95")),
+                        "gas98": _fmt(item.get("V98")),
+                        "die0": _fmt(item.get("V0")),
+                        "last_adjusted_gas92": item.get("ZDE92"),
+                        "last_adjusted_gas95": item.get("ZDE95"),
+                        "last_adjusted_die0": item.get("ZDE0"),
+                        "last_adjusted_date": str(item.get("DIM_DATE", ""))[:10],
+                    }
+    except Exception as err:
+        _LOGGER.debug(f"Fetch eastmoney failed: {err}")
+    return None
 
 
 def _extract_notice_fields(
     soup: BeautifulSoup, page_text: str
 ) -> Tuple[Optional[str], Optional[str]]:
-    """Extract notice time and tips from huangjinjiage page text."""
+    """Extract notice time and tips from page text."""
     time_text = _extract_time_text(page_text)
     tip_text = _extract_tips_text(soup)
-
     return time_text, tip_text
 
 
@@ -105,7 +207,6 @@ def _decode_page(raw_bytes: bytes) -> str:
             return raw_bytes.decode(encoding)
         except UnicodeDecodeError:
             continue
-
     return raw_bytes.decode("utf-8", errors="ignore")
 
 
@@ -119,7 +220,6 @@ def _extract_prices_by_section(page_text: str) -> dict[str, Optional[str]]:
     )
     if gasoline_match is not None:
         gasoline_prices = _extract_price_tokens(gasoline_match.group(1))
-        # Order on page: 89, 92, 95, 98.
         if len(gasoline_prices) >= 4:
             values["gas92"] = _none_if_dash(gasoline_prices[1])
             values["gas95"] = _none_if_dash(gasoline_prices[2])
@@ -131,7 +231,6 @@ def _extract_prices_by_section(page_text: str) -> dict[str, Optional[str]]:
     )
     if diesel_match is not None:
         diesel_prices = _extract_price_tokens(diesel_match.group(1))
-        # Order on page: 0, -10, -20, -35.
         if diesel_prices:
             values["die0"] = _none_if_dash(diesel_prices[0])
 
@@ -139,7 +238,7 @@ def _extract_prices_by_section(page_text: str) -> dict[str, Optional[str]]:
 
 
 def _extract_prices_from_tables(soup: BeautifulSoup) -> dict[str, Optional[str]]:
-    """Extract prices from table.bx layout by reading the first data row after headers."""
+    """Extract prices from table.bx layout."""
     values = {"gas92": None, "gas95": None, "gas98": None, "die0": None}
 
     for table in soup.select("table.bx"):
@@ -178,7 +277,6 @@ def _extract_prices_from_tables(soup: BeautifulSoup) -> dict[str, Optional[str]]
 def _extract_prices_from_table_first_data_row(table) -> dict[str, Optional[str]]:
     """Extract prices from the first data row after a matching header row."""
     values = {"gas92": None, "gas95": None, "gas98": None, "die0": None}
-
     rows = table.select("tbody tr")
     if len(rows) < 2:
         return values
@@ -200,14 +298,11 @@ def _extract_prices_from_table_first_data_row(table) -> dict[str, Optional[str]]
             continue
 
         header_cells = rows[header_row_index].select("td, th")
-
-        # Find the first non-empty data-like row below the matched header row.
         first_data_cells = []
         for candidate_row in rows[header_row_index + 1 :]:
             candidate_cells = candidate_row.select("td, th")
             if not candidate_cells:
                 continue
-
             candidate_texts = [
                 _normalize_text(cell.get_text(" ", strip=True)) for cell in candidate_cells
             ]
@@ -221,7 +316,6 @@ def _extract_prices_from_table_first_data_row(table) -> dict[str, Optional[str]]
         for index, header_cell in enumerate(header_cells):
             if index >= len(first_data_cells):
                 continue
-
             header_text = _normalize_text(header_cell.get_text(" ", strip=True))
             value_text = _normalize_text(first_data_cells[index].get_text(" ", strip=True))
             value = _normalize_price_value(value_text)
@@ -270,22 +364,15 @@ def _extract_time_text(page_text: str) -> Optional[str]:
     match = re.search(r"(油价下次调价时间[为:：]?[^；。\n]+)", page_text)
     if match is not None:
         return match.group(1).strip()
-
     match = re.search(r"(下次国内成品油价调整窗口时间为[^；。\n]+)", page_text)
     if match is not None:
         return match.group(1).strip()
-
     return None
 
 
 def _extract_tips_text(soup: BeautifulSoup) -> Optional[str]:
-    """Extract latest trend tip text from news paragraphs.
-
-    Finds <p> tags containing target keywords and returns their full text content,
-    including text within child elements like <strong>.
-    """
+    """Extract latest trend tip text from news paragraphs."""
     keywords = ["今日油价最新消息", "油价调整最新消息"]
-
     for p in soup.find_all("p"):
         p_text = _normalize_text(p.get_text(" ", strip=True))
         if not p_text:
@@ -294,7 +381,6 @@ def _extract_tips_text(soup: BeautifulSoup) -> Optional[str]:
             if keyword in p_text:
                 return p_text
 
-    # Fallback: search in stripped_strings if no <p> tag matches
     page_lines = [_normalize_text(line) for line in soup.stripped_strings]
     page_lines = [line for line in page_lines if line]
     for line in page_lines:
@@ -303,7 +389,6 @@ def _extract_tips_text(soup: BeautifulSoup) -> Optional[str]:
     for line in page_lines:
         if "油价调整最新消息" in line:
             return line
-
     return None
 
 
@@ -313,8 +398,6 @@ def _extract_trend_text(tips_text: Optional[str]) -> Optional[str]:
         return None
 
     normalized = _normalize_text(tips_text)
-
-    # Highest priority: extract from the pricing-cycle forecast segment.
     cycle_match = re.search(
         r"新一轮\d+个工作日统计周期[^。；]{0,120}(?:预计|预期|预测)[^。；]{0,20}油价[^。；，]{0,30}(上涨|上调|上升|下调|下跌|下降|搁浅|不作调整|不做调整|维持)",
         normalized,
@@ -324,8 +407,6 @@ def _extract_trend_text(tips_text: Optional[str]) -> Optional[str]:
         if trend is not None:
             return trend
 
-    # Prefer the explicit forecast wording (e.g. "预计油价上涨...") to avoid
-    # being misled by unrelated "国际油价上涨/下跌" context.
     forecast_patterns = (
         r"(?:预计|预期|预测)[^。；，]{0,20}油价[^。；，]{0,30}(上涨|上调|上升|下调|下跌|下降|搁浅|不作调整|不做调整|维持)",
     )
@@ -336,7 +417,6 @@ def _extract_trend_text(tips_text: Optional[str]) -> Optional[str]:
             if trend is not None:
                 return trend
 
-    # Some pages use settlement wording like "今晚汽油上涨...柴油上涨...".
     settle_match = re.search(
         r"(?:今晚|本次|本轮)?[^。；，]{0,12}(?:汽油|柴油)[^。；，]{0,30}(上涨|上调|上升|下调|下跌|下降|搁浅|不作调整|不做调整|维持)",
         normalized,
@@ -346,7 +426,6 @@ def _extract_trend_text(tips_text: Optional[str]) -> Optional[str]:
         if trend is not None:
             return trend
 
-    # Conservative fallback: only parse when adjustment keywords lead the trend term.
     fallback_patterns = (
         r"调价[^。；，]{0,30}(上涨|上调|上升|下调|下跌|下降|搁浅|不作调整|不做调整|维持)",
         r"窗口时间[^。；，]{0,30}(上涨|上调|上升|下调|下跌|下降|搁浅|不作调整|不做调整|维持)",
@@ -409,7 +488,6 @@ def _extract_next_adjust_date_text(time_text: Optional[str]) -> Optional[str]:
         hour_text = "0"
 
     date_part = f"{year}年{month}月{day}日"
-
     if minute_text == "00":
         return f"{date_part}{int(hour_text)}点"
     return f"{date_part}{int(hour_text)}:{minute_text}"

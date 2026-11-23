@@ -1,0 +1,53 @@
+name: 自动发布 GitHub Release 版本
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "发布的目标 Tag (如 v20261123_1152)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: 自动发布带有中文说明的 Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码仓库
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 提取版本说明并创建发布 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TARGET_TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "目标标签: ${TARGET_TAG}"
+
+          # 提取 Tag 注解说明，若无则使用最新的提交信息
+          TAG_NOTE=$(git tag -l --format='%(contents)' "${TARGET_TAG}")
+          if [ -z "${TAG_NOTE}" ]; then
+            TAG_NOTE=$(git log -1 --pretty=%B)
+          fi
+
+          echo "版本发布说明:"
+          echo "${TAG_NOTE}"
+
+          # 打包 HACS 发布文件
+          cd custom_components && zip -r ../oilprice.zip oilprice && cd ..
+
+          # 创建或更新 Release
+          if gh release view "${TARGET_TAG}" >/dev/null 2>&1; then
+            echo "Release ${TARGET_TAG} 已存在，正在更新..."
+            gh release edit "${TARGET_TAG}" --title "${TARGET_TAG}" --notes "${TAG_NOTE}" --latest
+            gh release upload "${TARGET_TAG}" oilprice.zip --clobber
+          else
+            echo "正在创建新 Release ${TARGET_TAG}..."
+            gh release create "${TARGET_TAG}" oilprice.zip --title "${TARGET_TAG}" --notes "${TAG_NOTE}" --latest
+          fi

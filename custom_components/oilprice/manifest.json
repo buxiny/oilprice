@@ -1,11 +1,11 @@
 {
   "domain": "oilprice",
   "name": "Oil Price",
-  "version": "1.0.11",
-  "documentation": "https://github.com/cheny95/oilprice-for-homeassistant",
+  "version": "1.2.0",
+  "documentation": "https://github.com/buxiny/oilprice",
   "config_flow": true,
   "dependencies": [],
-  "codeowners": ["@cheny95"],
+  "codeowners": ["@buxiny"],
   "requirements": ["beautifulsoup4"],
   "iot_class": "cloud_polling"
 }

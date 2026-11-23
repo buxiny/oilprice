@@ -80,11 +80,39 @@ class OilPriceFieldSensor(CoordinatorEntity[OilPriceDataUpdateCoordinator], Sens
         data: dict[str, Any] = self.coordinator.data or {}
         value = data.get(self._field_key)
         if value is None:
-            # Keep trend readable in UI while upstream forecast is still unavailable.
             if self._field_key == "trend":
                 return "统计中"
             return None
         return str(value)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the state attributes."""
+        data: dict[str, Any] = self.coordinator.data or {}
+        attrs: dict[str, Any] = {
+            "region": data.get("region"),
+            "region_name": data.get("region_name"),
+            "update_time": data.get("update_time"),
+        }
+        # 为调价提示、趋势、调价时间等实体附加发改委预测相关指标
+        if self._field_key in ("tips", "trend", "time", "gas92"):
+            for attr_key in (
+                "workday",
+                "rate_percent",
+                "forecast_delta_ton",
+                "forecast_gas92",
+                "forecast_gas95",
+                "forecast_die0",
+                "brent_price",
+                "wti_price",
+                "last_adjusted_gas92",
+                "last_adjusted_gas95",
+                "last_adjusted_die0",
+                "last_adjusted_date",
+            ):
+                if attr_key in data and data[attr_key] is not None:
+                    attrs[attr_key] = data[attr_key]
+        return attrs
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -92,6 +120,6 @@ class OilPriceFieldSensor(CoordinatorEntity[OilPriceDataUpdateCoordinator], Sens
         return DeviceInfo(
             identifiers={(DOMAIN, self._region)},
             name=f"油价-{self._region_name}",
-            manufacturer="Chan",
-            model="Oil Price",
+            manufacturer="buxiny",
+            model="Oil Price NDRC Engine",
         )

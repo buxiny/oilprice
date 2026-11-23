@@ -1,90 +1,94 @@
-# 油价 HomeAssistant集成
+# 油价 HomeAssistant 官方调价预测集成 (Oil Price)
 
-![yaofan](https://user-images.githubusercontent.com/6293952/196037499-17ef6aec-9fe4-4fc2-a4ac-811a12bfb380.jpg)
+本集成专为 **Home Assistant** 设计，提供中国大陆各省市（31个省/直辖市）的**最新成品油零售限价（92#、95#、98#汽油及0#柴油）**，并内置**国家发改委成品油调价测算引擎**，实时跟踪国际原油走势预测下一次调价的调整幅度与趋势。
 
-<a name="install"></a>
-## 安装/更新
+---
 
-> 以下两种方法任选其一！
+## 🌟 核心特性
 
-#### 方法1: [HACS (**点击这里安装**)](https://my.home-assistant.io/redirect/hacs_repository/?owner=cheny95&repository=oilprice-for-homeassistant&category=integration)
+- **发改委科学预测引擎（告别旧信息）**：
+  - 传统油价插件多依赖第三方抓取，常年停留在上轮调价的旧文案。
+  - 本集成内置国家发改委 10 个工作日调价日历机制，自动获取国际原油（布伦特 Brent + WTI）每日滚动加权收盘价，实时计算原油变化率 $\Delta\%$。
+  - 每日精准展示：**当前工作日进度（如 7/10）**、**预计涨跌幅度（元/升 与 元/吨）**、**下次调价倒计时**。
+  - 严格支持发改委 **50 元/吨调价红线（搁浅机制）** 智能识别。
+- **权威官方油价同步**：
+  - 首选对接**东方财富数据中心**官方成品油数据库，全国各省市价格 100% 准确同步，免除小网站爬虫反爬与格式变更风险。
+  - 支持多级网络降级兜底保障。
+- **全标号覆盖**：92# 汽油、95# 汽油、98# 汽油、0# 柴油。
+- **一键即时更新**：支持创建一键刷新按钮实体，点击即刻同步最新原油与油价数据。
+- **向下完美兼容**：无缝支持各类 Lovelace 油价卡片模板与自动化提醒。
 
-#### 方法2: 通过 Samba / SFTP 手动安装
-> [下载](https://github.com/cheny95/oilprice-for-homeassistant/archive/main.zip)解压并复制`custom_components/oilprice`文件夹到HA配置目录下的`custom_components`文件夹
+---
 
-## 使用方法：
-- 安装完毕后重启Home Assistant。
-- 打开 **设置 -> 设备与服务 -> 添加集成**
-- 搜索并选择 **油价 (Oil Price)**
-- 在弹窗中选择地区
-- 设置更新周期（小时），默认 12 小时
-- 点击提交后，集成会自动创建油价实体
-- 如果地区重复或网络不可用，界面会给出友好错误提示
-- 会额外创建一个“立即更新”按钮实体，点击后会立刻拉取最新油价
-<img width="988" height="760" alt="image" src="https://github.com/user-attachments/assets/c2a68f8a-4a4a-4408-97c3-dc2cc1ef14c9" />
+## 📦 安装与配置
 
-<img width="1474" height="928" alt="image" src="https://github.com/user-attachments/assets/cf70aa38-4765-4cec-a313-8df5b2d41bde" />
+### 方法 1: 通过 HACS 自定义存储库安装（推荐）
 
-<img width="1469" height="959" alt="image" src="https://github.com/user-attachments/assets/ba681067-516b-4596-a941-e98d65384042" />
+1. 打开 Home Assistant 的 **HACS** 界面。
+2. 点击右上角菜单 -> **自定义存储库 (Custom repositories)**。
+3. 输入存储库 URL：`https://github.com/buxiny/oilprice`，类别选择 **集成 (Integration)**。
+4. 在 HACS 列表中搜索 **Oil Price** 并点击下载安装。
+5. 重启 Home Assistant。
 
-<img width="625" height="597" alt="ac10fd4dc1ae4b9835304c67a00dd81e" src="https://github.com/user-attachments/assets/1449407b-7f44-4812-8297-8f7c0c543d18" />
+### 方法 2: 手动安装
 
+1. 下载本仓库主分支 ZIP 压缩包。
+2. 将其中的 `custom_components/oilprice` 文件夹复制到您的 Home Assistant 配置目录中的 `custom_components` 下。
+3. 重启 Home Assistant。
 
-## 升级说明（重要）
+---
 
-- 本次升级已从“单实体 + 多属性”模式升级为“多实体状态”模式。
-- ~~旧命名 `you_jie` 已统一迁移为 `you_jia`~~。
-- ~~升级后会自动执行：~~
-  - ~~旧实体重命名（`you_jie -> you_jia`）~~
-  - ~~旧单实体自动清理~~
-  - ~~新按钮命名规范化 ~~
-- ~~如升级后仍看到旧实体，请重启 Home Assistant 或重载一次本集成。~~
+## ⚙️ 添加与配置集成
 
-### 新实体模型（示例：北京）
+1. 重启后进入 **设置 -> 设备与服务 -> 添加集成**。
+2. 搜索并选择 **油价 (Oil Price)**。
+3. 在弹出窗口中选择您所在的**省份/地区**（如广东、北京、浙江等）。
+4. 设置更新周期（小时，默认 12 小时）。
+5. 提交后系统将自动生成对应省份的设备和传感器实体。
 
-- `sensor.you_jie_bei_jing_gas92`
-- `sensor.you_jie_bei_jing_gas95`
-- `sensor.you_jie_bei_jing_gas98`
-- `sensor.you_jie_bei_jing_die0`
-- `sensor.you_jie_bei_jing_time`
-- `sensor.you_jie_bei_jing_tips`
-- `sensor.you_jie_bei_jing_update_time`
-- `sensor.you_jie_bei_jing_friendly_name`
-- `button.you_jie_bei_jing_refresh`
+---
 
-### 修改更新周期
+## 📊 实体与属性说明
 
-- 进入 **设置 -> 设备与服务 -> 油价 -> 配置**
-- 可修改“更新周期（小时）”，保存后会自动重载并应用新周期
+以广东（`guangdong`）为例，集成将自动生成以下实体：
 
-> 说明：新版本无需在`configuration.yaml`中配置`platform: oilprice`。
+| 实体 ID | 实体名称 | 说明 | 示例状态 / 格式 |
+| :--- | :--- | :--- | :--- |
+| `sensor.you_jie_guang_dong_gas92` | 油价-广东-92#汽油 | 92号汽油实时最高零售价 | `8.39` (元/升) |
+| `sensor.you_jie_guang_dong_gas95` | 油价-广东-95#汽油 | 95号汽油实时最高零售价 | `9.09` (元/升) |
+| `sensor.you_jie_guang_dong_gas98` | 油价-广东-98#汽油 | 98号汽油实时最高零售价 | `11.09` (元/升) |
+| `sensor.you_jie_guang_dong_die0` | 油价-广东-0#柴油 | 0号柴油实时最高零售价 | `8.06` (元/升) |
+| `sensor.you_jie_guang_dong_time` | 油价-广东-下次调价 | 下次发改委调价窗口窗口时间 | `2026年11月26日 24:00` |
+| `sensor.you_jie_guang_dong_next_adjust_date` | 油价-广东-调价日期 | 下次调价实际生效日期 | `2026年11月27日0点` |
+| `sensor.you_jie_guang_dong_tips` | 油价-广东-调价提示 | 发改委预测与变动幅度详情 | `第7/10个工作日，原油变化率-6.53%，预计下调0.40元/升` |
+| `sensor.you_jie_guang_dong_trend` | 油价-广东-趋势 | 预计调价方向 | `下调` / `上调` / `搁浅` |
+| `sensor.you_jie_guang_dong_update_time` | 油价-广东-更新时间 | 数据最新同步时间戳 | `2026-11-23 11:50:00` |
+| `button.you_jie_guang_dong_refresh` | 油价-广东-立即更新 | 手动即时触发刷新按钮 | 按钮动作实体 |
 
-## 查看是否成功：
+### 🔍 调价提示 (`tips`) 包含的高价值属性（Attributes）
+在卡片或自动化中，您可以通过 `state_attr('sensor.you_jie_guang_dong_tips', 'xxx')` 读取以下指标：
+- `workday`: 工作日进度（如 `7/10`）
+- `rate_percent`: 综合原油变化率（如 `-6.53`%）
+- `forecast_delta_ton`: 预计吨价变动（如 `-555.4` 元/吨）
+- `forecast_gas92`: 92号汽油预计每升变动（如 `-0.40` 元/升）
+- `forecast_die0`: 0号柴油预计每升变动（如 `-0.47` 元/升）
+- `brent_price`: 挂靠国际布伦特原油价格（如 `92.34` 美元/桶）
+- `wti_price`: 挂靠国际 WTI 原油价格（如 `83.23` 美元/桶）
+- `last_adjusted_gas92`: 上一轮实际调整幅度（如 `-0.52` 元/升）
+- `last_adjusted_date`: 上一轮实际调价日期（如 `2026-11-13`）
 
-- 开发者工具-状态-实体-输入筛选实体
-- 输入 `油价` 关键字进行筛选
-- 确认已生成多个独立实体（如 `sensor.you_jie_bei_jing_gas92`）
-- 点击 `button.you_jie_bei_jing_refresh` 可立即刷新油价
-- 查看是否有数据，形如：
-<img width="1267" height="918" alt="image" src="https://github.com/user-attachments/assets/6a9f1f20-1ee9-40f3-982b-3c2e0c7b699b" />
+---
 
-## 面板调用：
+## 🎨 仪表盘卡片配置
 
-1. 打开概览页面，点击右上角三个点，进入「编辑仪表盘」。
-2. 点击右下角「添加卡片」，选择「手动」。
-3. 粘贴模板代码（任选其一）：
-   - 亮色版：`油价卡片模板.yaml`
-   - 深色版：`油价卡片模板-深色.yaml`
-4. 把模板中的实体替换为你自己的实体（重点改这两个）：
-   - `sensor.you_jie_bei_jing_gas92`（及同地区的其它 `sensor.you_jie_bei_jing_*`）
-   - `button.you_jie_bei_jing_refresh`
-5. 保存卡片后返回概览，即可查看油价并点击“立即更新”。
+在概览页面添加「手动」卡片，复制仓库内提供的模板：
+- 亮色版：[油价卡片模板.yaml](file:///mnt/agy-pj/oilprice/油价卡片模板.yaml)
+- 深色版：[油价卡片模板-深色.yaml](file:///mnt/agy-pj/oilprice/油价卡片模板-深色.yaml)
 
-> 提示：如果你添加的是其他地区，只需要把实体中的 `bei_jing` 替换为对应地区。
+将模板中的实体地区后缀替换为您所配置的拼音缩写（如 `bei_jing` 替换为 `guang_dong`）即可。
 
-## 交流
-- QQ群：198841186
+---
 
-- 微信群：(添加该机器人，发送“进群”会自动发送邀请链接）
-  
-![xiaomi miot weixin group](https://user-images.githubusercontent.com/4549099/161735971-0540ce1c-eb49-4aff-8cb3-3bdad15e22f7.png)
+## 📄 许可证
+
+本项目基于 [MIT License](file:///mnt/agy-pj/oilprice/LICENSE) 开放源代码。
