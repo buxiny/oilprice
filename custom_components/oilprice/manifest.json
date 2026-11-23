@@ -1,7 +1,7 @@
 {
   "domain": "oilprice",
   "name": "Oil Price",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "documentation": "https://github.com/buxiny/oilprice",
   "config_flow": true,
   "dependencies": [],

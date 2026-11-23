@@ -79,10 +79,18 @@ class TestOilPriceEngine(unittest.TestCase):
             "2026-11-10": 88.0, "2026-11-11": 88.0, "2026-11-12": 88.0,
             "2026-11-16": 78.0, "2026-11-17": 78.0, "2026-11-23": 77.0,
         }
-        forecast = calculate_forecast(cycle_info, brent_hist, wti_hist)
+        last_adj = {
+            "last_adjusted_date": "2026-11-13",
+            "last_adjusted_gas92": -0.52,
+        }
+        forecast = calculate_forecast(cycle_info, brent_hist, wti_hist, last_adjusted_info=last_adj)
         self.assertEqual(forecast["trend"], "下调")
         self.assertLess(forecast["forecast_gas92"], 0)
-        self.assertIn("预计下调", forecast["tips"])
+        self.assertIn("目前第7/10个工作日", forecast["tips"])
+        self.assertIn("综合原油变化率：", forecast["tips"])
+        self.assertIn("预计下次调价", forecast["tips"])
+        self.assertIn("92#变动：-", forecast["tips"])
+        self.assertIn("上期（2026-11-13）92#变动：-0.52 元/升", forecast["tips"])
 
     def test_calculate_forecast_upward(self):
         """测试原油大涨时的上调预测."""
@@ -105,7 +113,8 @@ class TestOilPriceEngine(unittest.TestCase):
         forecast = calculate_forecast(cycle_info, brent_hist, wti_hist)
         self.assertEqual(forecast["trend"], "上调")
         self.assertGreater(forecast["forecast_gas92"], 0)
-        self.assertIn("预计上调", forecast["tips"])
+        self.assertIn("目前第6/10个工作日", forecast["tips"])
+        self.assertIn("92#变动：+", forecast["tips"])
 
 
 if __name__ == "__main__":

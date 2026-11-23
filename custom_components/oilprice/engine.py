@@ -196,6 +196,7 @@ def calculate_forecast(
     brent_history: dict[str, float],
     wti_history: dict[str, float],
     realtime_crude: Optional[dict[str, Any]] = None,
+    last_adjusted_info: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """根据国际原油一揽子价格测算发改委原油变化率与预期调价幅度."""
     workday_num = cycle_info.get("current_workday", 1)
@@ -224,14 +225,10 @@ def calculate_forecast(
         latest_brent = brent_history.get(latest_date, 0.0)
         latest_wti = wti_history.get(latest_date, 0.0)
     elif realtime_crude and realtime_crude.get("brent", 0) > 0 and realtime_crude.get("wti", 0) > 0:
-        # 降级：如果历史日K缺失，采用实时行情估算
         latest_brent = realtime_crude["brent"]
         latest_wti = realtime_crude["wti"]
-        # 基于当前油价与上一周期估算均价 (假设约80-90美元/桶基准)
-        current_basket = 0.6 * latest_brent + 0.4 * latest_wti
         rate = 0.0
     else:
-        # 完全无网络行情时的兜底
         rate = 0.0
 
     delta_ton = rate * BASE_TON_PRICE
@@ -241,28 +238,41 @@ def calculate_forecast(
 
     # 搁浅判定：50元/吨门槛 (约每升 0.036~0.042 元)
     is_suspended = abs(delta_ton) < 50.0
+    next_window = cycle_info.get("next_window", "")
+    adjust_point_str = f"{next_window} 24点" if next_window else cycle_info.get("time_str", "")
+    rate_sign = "+" if rate > 0 else ""
+    rate_str = f"{rate_sign}{rate * 100:.2f}%"
 
     if is_suspended:
         trend = "搁浅"
         direction_text = "搁浅"
-        tips = (
-            f"第{workday_num}/10个工作日，原油变化率{rate * 100:+.2f}%，"
-            f"预计不作调整(不足50元/吨)"
-        )
+        forecast_change_str = "不作调整 (不足50元/吨)"
     elif delta_ton > 0:
         trend = "上调"
-        direction_text = f"上调{abs(delta_gas92):.2f}元/升"
-        tips = (
-            f"第{workday_num}/10个工作日，原油变化率{rate * 100:+.2f}%，"
-            f"预计上调{abs(delta_gas92):.2f}元/升"
-        )
+        direction_text = f"上调{abs(delta_gas92):.2f} 元/升"
+        forecast_change_str = f"+{abs(delta_gas92):.2f} 元/升"
     else:
         trend = "下调"
-        direction_text = f"下调{abs(delta_gas92):.2f}元/升"
-        tips = (
-            f"第{workday_num}/10个工作日，原油变化率{rate * 100:+.2f}%，"
-            f"预计下调{abs(delta_gas92):.2f}元/升"
-        )
+        direction_text = f"下调{abs(delta_gas92):.2f} 元/升"
+        forecast_change_str = f"-{abs(delta_gas92):.2f} 元/升"
+
+    lines = [
+        f"目前第{workday_num}/10个工作日，综合原油变化率：{rate_str}",
+        f"预计下次调价 {adjust_point_str} 92#变动：{forecast_change_str}",
+    ]
+
+    if last_adjusted_info:
+        l_date = last_adjusted_info.get("last_adjusted_date")
+        l_val = last_adjusted_info.get("last_adjusted_gas92")
+        if l_date and l_val is not None:
+            try:
+                flt = float(l_val)
+                s = "+" if flt > 0 else ("-" if flt < 0 else "")
+                lines.append(f"上期（{l_date}）92#变动：{s}{abs(flt):.2f} 元/升")
+            except (ValueError, TypeError):
+                lines.append(f"上期（{l_date}）92#变动：{l_val} 元/升")
+
+    tips = "\n".join(lines)
 
     return {
         "trend": trend,

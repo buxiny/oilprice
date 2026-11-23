@@ -28,13 +28,12 @@ cards:
         </tr>
       </table>
 
-  - type: entities
-    title: 调价信息
-    entities:
-      - entity: sensor.you_jie_bei_jing_time
-        name: 下次调价
-      - entity: sensor.you_jie_bei_jing_tips
-        name: 趋势提示
+  - type: markdown
+    content: >-
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;line-height:1.7;">
+        <div style="color:#0284c7;font-weight:700;margin-bottom:6px;font-size:15px;">调价预报</div>
+        <div style="color:#334155;white-space:pre-line;font-size:14px;font-family:monospace,sans-serif;">{{ states('sensor.you_jie_bei_jing_tips') or '暂无调价预报' }}</div>
+      </div>
 
   - type: button
     entity: button.you_jie_bei_jing_refresh

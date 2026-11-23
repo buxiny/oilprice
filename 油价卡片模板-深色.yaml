@@ -34,10 +34,9 @@ cards:
 
   - type: markdown
     content: >-
-      <div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px;line-height:1.6;">
-        <div style="color:#93c5fd;font-weight:700;margin-bottom:6px;">调价信息</div>
-        <div style="color:#e2e8f0;"><b>下次调价：</b>{{ states('sensor.you_jie_bei_jing_time') or '暂无' }}</div>
-        <div style="color:#fca5a5;margin-top:6px;"><b>趋势提示：</b>{{ states('sensor.you_jie_bei_jing_tips') or '暂无' }}</div>
+      <div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px;line-height:1.7;">
+        <div style="color:#93c5fd;font-weight:700;margin-bottom:6px;font-size:15px;">调价预报</div>
+        <div style="color:#e2e8f0;white-space:pre-line;font-size:14px;font-family:monospace,sans-serif;">{{ states('sensor.you_jie_bei_jing_tips') or '暂无调价预报' }}</div>
       </div>
 
   - type: button

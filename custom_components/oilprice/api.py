@@ -109,7 +109,9 @@ async def async_fetch_oilprice(hass, region: str) -> dict[str, Any]:
     try:
         brent_hist, wti_hist = await async_fetch_crude_oil_history(session)
         realtime_crude = await async_fetch_crude_oil_realtime(session)
-        forecast = calculate_forecast(cycle_info, brent_hist, wti_hist, realtime_crude)
+        forecast = calculate_forecast(
+            cycle_info, brent_hist, wti_hist, realtime_crude, last_adjusted_info=last_adj_info
+        )
 
         # 只要测算引擎有有效数据输入，就优先采用发改委科学计算的预测和时间
         if brent_hist and wti_hist:
