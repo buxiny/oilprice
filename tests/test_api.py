@@ -366,6 +366,22 @@ class ApiFetchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("今晚汽油上涨420元/吨", data["tips"])
         self.assertEqual(data["trend"], "上涨")
 
+    async def test_fetch_oilprice_extracts_media_news_summary(self) -> None:
+        html_news = """
+        <div>
+          <p>2026年11月27日今日油价涨跌最新消息：国际油价上涨，WTI美国原油价格上涨2.56%到85.8美元/桶，布伦特原油价格上涨0.68%到92.3美元/桶，新一轮10个工作日统计周期，经过10个工作日统计，汽油下跌440元/吨，柴油下跌425元/吨，即油价下跌0.35-0.37元/升，下次国内成品油价调整窗口时间为2026年12月10日24时（2026年12月11日0点）。</p>
+          <p>11月26日油价调整最新消息：92号汽油下跌0.35元/升，95号汽油下跌0.37元/升，0号柴油下跌0.37元/升。</p>
+        </div>
+        """
+        session = _FakeSession(response=_FakeResponse(status=200, text=html_news))
+        with patch("custom_components.oilprice.api.async_get_clientsession", return_value=session):
+            data = await api.async_fetch_oilprice(hass=object(), region="guangdong")
+
+        self.assertIn("adjust_news", data)
+        self.assertLessEqual(len(data["adjust_news"]), 255)
+        self.assertIn("92号汽油下跌0.35元/升", data["adjust_news"])
+        self.assertIn("汽油下跌440元/吨", data["adjust_news_full"])
+
 
 class ApiParserTests(unittest.TestCase):
     def test_extract_trend_text(self) -> None:
@@ -418,6 +434,7 @@ class ApiParserTests(unittest.TestCase):
         self.assertIn("workday", SENSOR_STATE_KEYS)
         self.assertIn("forecast_gas92", SENSOR_STATE_KEYS)
         self.assertIn("last_adjusted_gas92", SENSOR_STATE_KEYS)
+        self.assertIn("adjust_news", SENSOR_STATE_KEYS)
 
 
 if __name__ == "__main__":

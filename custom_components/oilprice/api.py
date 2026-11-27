@@ -75,6 +75,7 @@ async def async_fetch_oilprice(hass, region: str) -> dict[str, Any]:
     die0 = _pick_price(table_prices.get("die0"), parsed_prices.get("die0"))
 
     time_text, tips_text = _extract_notice_fields(soup, normalized_text)
+    raw_media_tips = tips_text
     trend_text = _extract_trend_text(tips_text)
     next_adjust_date = _extract_next_adjust_date_text(time_text)
 
@@ -132,6 +133,8 @@ async def async_fetch_oilprice(hass, region: str) -> dict[str, Any]:
     except Exception as err:
         _LOGGER.debug(f"NDRC engine forecast fetch skipped or failed: {err}")
 
+    media_news_info = _extract_media_news(soup, raw_media_tips, cycle_info)
+
     update_time = now.strftime("%Y-%m-%d %H:%M:%S")
     state = gas92 or time_text or "unknown"
 
@@ -145,6 +148,9 @@ async def async_fetch_oilprice(hass, region: str) -> dict[str, Any]:
         "tips": tips_text,
         "trend": trend_text,
         "next_adjust_date": next_adjust_date,
+        "adjust_news": media_news_info["summary"],
+        "adjust_news_full": media_news_info["full_news"],
+        "is_final_days": media_news_info["is_final_days"],
         "update_time": update_time,
         "region": region,
         "region_name": target_region_name,
@@ -370,6 +376,84 @@ def _extract_time_text(page_text: str) -> Optional[str]:
     if match is not None:
         return match.group(1).strip()
     return None
+
+
+def _extract_media_news(
+    soup: BeautifulSoup,
+    raw_media_tips: Optional[str],
+    cycle_info: dict[str, Any],
+) -> dict[str, Any]:
+    """从网页中提取最新媒体调价新闻，生成适配HA实体长度限制的摘要与完整正文."""
+    current_workday = int(cycle_info.get("current_workday", 1) or 1)
+    days_remaining = int(cycle_info.get("days_remaining", 99) or 99)
+    is_final_days = current_workday >= 9 or days_remaining <= 2
+
+    candidates: list[str] = []
+    if raw_media_tips:
+        candidates.append(_normalize_text(raw_media_tips))
+
+    # 额外收集页面中带具体调价幅度的简短新闻条目（例如“11月26日油价调整最新消息：92号汽油下跌0.35元/升...”）
+    for tag in soup.find_all(["p", "div", "li"]):
+        t = _normalize_text(tag.get_text(" ", strip=True))
+        if not t or len(t) > 400 or len(t) < 20 or t.startswith("当前位置"):
+            continue
+        if any(k in t for k in ("油价调整最新消息", "今日油价最新消息", "今日油价涨跌最新消息")):
+            if any(k in t for k in ("元/升", "元/吨", "上涨", "下跌", "上调", "下调", "搁浅")):
+                if t not in candidates:
+                    candidates.append(t)
+
+    full_news = " | ".join(candidates[:3]) if candidates else ""
+    primary_news = candidates[0] if candidates else ""
+
+    if not primary_news:
+        return {
+            "summary": "暂无最新媒体调价消息",
+            "full_news": "",
+            "is_final_days": is_final_days,
+        }
+
+    # 从长新闻中提炼核心调价信息（日期 + 预计/实际涨跌幅度），去掉冗余国际油价长句
+    summary = _summarize_media_news(primary_news, candidates)
+    if is_final_days:
+        summary = f"【临近调价】{summary}"
+
+    # Home Assistant Sensor state 上限为 255 字符
+    if len(summary) > 250:
+        summary = summary[:247].rstrip("，,；; ") + "..."
+
+    return {
+        "summary": summary,
+        "full_news": full_news,
+        "is_final_days": is_final_days,
+    }
+
+
+def _summarize_media_news(primary_news: str, candidates: list[str]) -> str:
+    """将媒体长新闻精简为包含日期与调价幅度的核心摘要."""
+    # 若存在简短直接的调价消息（如“11月26日油价调整最新消息：92号汽油下跌0.35元/升...”），优先提取日期+核心幅度
+    date_prefix = ""
+    date_match = re.search(r"(\d{4}年)?(\d{1,2}月\d{1,2}日)", primary_news)
+    if date_match:
+        date_prefix = date_match.group(0)
+
+    # 优先匹配“根据国家对油价的调控...”或“经过X个工作日统计...”后的实质调价幅度
+    core_match = re.search(
+        r"(?:根据国家[^，,]{0,20}[，,]\s*|经过\d+个工作日统计[，,]\s*|油价调整最新消息[：:]\s*)(.+)",
+        primary_news,
+    )
+    if core_match:
+        core_text = core_match.group(1).strip()
+        # 去掉末尾冗长的“下次国内成品油价调整窗口时间为...”
+        core_text = re.sub(r"[，,]?\s*下次国内成品油价调整窗口时间为.*$", "", core_text).strip("，,。. ")
+        if core_text:
+            return f"{date_prefix}：{core_text}" if date_prefix else core_text
+
+    # 若候选列表中有一条简短精准的新闻（含元/升或元/吨且长度<=120）
+    for item in candidates:
+        if len(item) <= 120 and ("元/升" in item or "元/吨" in item):
+            return item
+
+    return primary_news
 
 
 def _extract_tips_text(soup: BeautifulSoup) -> Optional[str]:

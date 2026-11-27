@@ -64,7 +64,8 @@
 | `sensor.you_jie_guang_dong_next_adjust_date` | 油价-广东-调价日期 | 下次调价实际生效日期 | `2026年11月27日0点` |
 | `sensor.you_jie_guang_dong_workday` | 油价-广东-调价进度 | 发改委计价周期工作日进度 | `第7/10个工作日（变化率 -6.50%）` |
 | `sensor.you_jie_guang_dong_forecast_gas92` | 油价-广东-预计变动 | 92号汽油本轮预计调价值 | `-0.40 元/升` |
-| `sensor.you_jie_guang_dong_last_adjusted_gas92` | 油价-广东-上期变动 | 92号汽油上期实际调价值及日期 | `-0.52 元/升（2026-11-13）` |
+| `sensor.you_jie_guang_dong_last_adjusted_gas92` | 油价-广东-上期变动 | 92号汽油上期实际调价值及日期 | `-0.35 元/升（2026-11-27）` |
+| `sensor.you_jie_guang_dong_adjust_news` | 油价-广东-调价新闻 | 新闻媒体最新调价快讯（最后两天自动标注临近调价） | `【临近调价】11月27日：汽油下跌440元/吨...` |
 | `sensor.you_jie_guang_dong_tips` | 油价-广东-调价提示 | 发改委预测与变动详情（Markdown分行） | `目前第7/10个工作日，综合原油变化率：-6.50%`... |
 | `sensor.you_jie_guang_dong_trend` | 油价-广东-趋势 | 预计调价方向 | `下调` / `上调` / `搁浅` |
 | `sensor.you_jie_guang_dong_update_time` | 油价-广东-更新时间 | 数据最新同步时间戳 | `2026-11-23 11:50:00` |

@@ -28,6 +28,7 @@ _ENTITY_META: dict[str, tuple[str, str]] = {
     "workday": ("调价进度", "mdi:calendar-range"),
     "forecast_gas92": ("预计变动", "mdi:chart-line"),
     "last_adjusted_gas92": ("上期变动", "mdi:history"),
+    "adjust_news": ("调价新闻", "mdi:newspaper-variant-outline"),
     "update_time": ("更新时间", "mdi:update"),
     "friendly_name": ("地区名称", "mdi:map-marker"),
 }
@@ -121,7 +122,10 @@ class OilPriceFieldSensor(CoordinatorEntity[OilPriceDataUpdateCoordinator], Sens
             if self._field_key == "trend":
                 return "统计中"
             return None
-        return str(value)
+        text = str(value)
+        if len(text) > 255:
+            return text[:252] + "..."
+        return text
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -132,8 +136,8 @@ class OilPriceFieldSensor(CoordinatorEntity[OilPriceDataUpdateCoordinator], Sens
             "region_name": data.get("region_name"),
             "update_time": data.get("update_time"),
         }
-        # 为调价提示、趋势、调价时间等实体附加发改委预测相关指标
-        if self._field_key in ("tips", "trend", "time", "gas92"):
+        # 为调价提示、趋势、调价时间、调价新闻等实体附加发改委预测与媒体新闻指标
+        if self._field_key in ("tips", "trend", "time", "gas92", "adjust_news"):
             for attr_key in (
                 "workday",
                 "rate_percent",
@@ -147,6 +151,8 @@ class OilPriceFieldSensor(CoordinatorEntity[OilPriceDataUpdateCoordinator], Sens
                 "last_adjusted_gas95",
                 "last_adjusted_die0",
                 "last_adjusted_date",
+                "adjust_news_full",
+                "is_final_days",
             ):
                 if attr_key in data and data[attr_key] is not None:
                     attrs[attr_key] = data[attr_key]

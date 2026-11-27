@@ -52,7 +52,8 @@ SINA_KLINE_URL_TEMPLATE = (
 DENSITY_GAS92 = 1379.0
 DENSITY_GAS95 = 1355.0
 DENSITY_DIE0 = 1190.0
-BASE_TON_PRICE = 8500.0  # 国内成品油吨价基准换算灵敏系数
+# 国内成品油含固定消费税与加工成本，实际随国际原油波动的基准灵敏系数约 7500 元/吨
+BASE_TON_PRICE = 7500.0
 
 
 def get_adjustment_cycle(current_dt: Optional[datetime] = None) -> dict[str, Any]:

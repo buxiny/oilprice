@@ -1,12 +1,34 @@
 """Tests for the NDRC oil price engine."""
 
+import importlib.util
+import sys
+import types
 import unittest
 from datetime import datetime
-from custom_components.oilprice.engine import (
-    get_adjustment_cycle,
-    calculate_forecast,
-    _estimate_next_window,
-)
+from pathlib import Path
+
+
+def _load_engine_module():
+    """Load engine.py directly without requiring homeassistant installed."""
+    if "aiohttp" not in sys.modules:
+        aiohttp_mod = types.ModuleType("aiohttp")
+
+        class ClientError(Exception):
+            """Stub aiohttp client error."""
+
+        aiohttp_mod.ClientError = ClientError
+        sys.modules["aiohttp"] = aiohttp_mod
+    engine_path = Path(__file__).resolve().parents[1] / "custom_components" / "oilprice" / "engine.py"
+    spec = importlib.util.spec_from_file_location("oilprice_engine_test", engine_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_engine = _load_engine_module()
+get_adjustment_cycle = _engine.get_adjustment_cycle
+calculate_forecast = _engine.calculate_forecast
+_estimate_next_window = _engine._estimate_next_window
 
 
 class TestOilPriceEngine(unittest.TestCase):

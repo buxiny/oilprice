@@ -30,6 +30,7 @@ SENSOR_STATE_KEYS = (
     "workday",
     "forecast_gas92",
     "last_adjusted_gas92",
+    "adjust_news",
     "update_time",
     "friendly_name",
 )

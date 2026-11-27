@@ -41,7 +41,8 @@ cards:
         <div style="margin-bottom:6px;"><b>📅 调价生效：</b>{{ states('sensor.you_jie_bei_jing_next_adjust_date') or states('sensor.you_jie_bei_jing_time') }}</div>
         <div style="margin-bottom:6px;"><b>📊 调价进度：</b>{{ states('sensor.you_jie_bei_jing_workday') or '-' }}</div>
         <div style="margin-bottom:6px;"><b>📈 预计变动：</b><span style="color:#f87171;font-weight:bold;">{{ states('sensor.you_jie_bei_jing_forecast_gas92') or '-' }}</span></div>
-        <div><b>🕒 上期变动：</b>{{ states('sensor.you_jie_bei_jing_last_adjusted_gas92') or '-' }}</div>
+        <div style="margin-bottom:6px;"><b>🕒 上期变动：</b>{{ states('sensor.you_jie_bei_jing_last_adjusted_gas92') or '-' }}</div>
+        <div><b>📰 媒体快讯：</b>{{ states('sensor.you_jie_bei_jing_adjust_news') or '-' }}</div>
       </div>
 
   # 3. 调价信息列表（原生实体列表分行版）
@@ -57,6 +58,8 @@ cards:
         name: 本期预计变动
       - entity: sensor.you_jie_bei_jing_last_adjusted_gas92
         name: 上期实际变动
+      - entity: sensor.you_jie_bei_jing_adjust_news
+        name: 媒体调价新闻
       - entity: sensor.you_jie_bei_jing_update_time
         name: 数据更新时间
 
